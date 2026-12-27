@@ -1,0 +1,120 @@
+# Architecture
+
+Status: design only. Nothing here is implemented yet. Numbers are `TBD (to be measured)`.
+
+## 1. Components
+
+```
+ MCP client (agent)
+        |  stdio / streamable HTTP
+        v
++---------------------------------------------+
+| ToolSeal gateway (one process)              |
+|  MCP server face   <->   policy engine      |
+|                              |              |
+|   canonical -> manifest -> crypto/merkle    |
+|   pinstore (SQLite)   detect/   runtime/    |
+|   attest   audit log  tlog client           |
+|  MCP client face (one session per upstream) |
++---------------------------------------------+
+        |  stdio / HTTP (mTLS or cert pinning)
+        v
+ Upstream MCP servers        Transparency log service (separate process)
+```
+
+| Module | Job |
+|---|---|
+| `canonical.py` | NFKC normalize, flag invisible and bidi characters, serialize with RFC 8785 (JCS). |
+| `manifest.py` | Tool and manifest models. Reduces a tool to `{name, description, inputSchema, annotations}` and hashes it. |
+| `crypto.py` | Ed25519 sign and verify, key IDs, rotation, revocation list. |
+| `merkle.py` | Merkle tree, inclusion proofs, consistency proofs. Shared by pinning and the log. |
+| `pinstore.py` | SQLite store of pinned root, leaf hashes and version counter. Produces field-level diffs. |
+| `tlog/` | Append-only log service and client. Signed tree heads. |
+| `attest.py` | Scanner attestations and the signer threshold check. |
+| `detect/` | Rules, Unicode checks, Hinglish lexicon, LLM judge, pipeline. |
+| `runtime/` | Argument schema validation, secret and entropy checks, path and egress allowlists, output scan. |
+| `audit.py` | Hash-chained, periodically signed log of every allow and block. |
+| `gateway/` | MCP proxy and policy engine. |
+| `cli.py` | `toolseal` command. |
+
+## 2. Data flow
+
+Approval time (once per tool set, human in the loop):
+
+1. Publisher writes a manifest sidecar and signs it (`toolseal sign`).
+2. `toolseal scan` runs detection, including the LLM judge, and a scanner key signs an attestation.
+3. `toolseal approve` fetches the live `tools/list`, verifies it against the sidecar, shows the diff to the user, asks y/n, then writes the pin (root, leaves, version) and checks the log.
+
+Run time (every call):
+
+1. `tools/list` from the agent: gateway fetches or reuses the verified upstream list, re-verifies against the pin, checks the signed manifest, attestation and log proof, and returns only tools that pass.
+2. `notifications/tools/list_changed` from an upstream: the gateway drops its cached list, re-fetches, and re-runs all checks before telling the agent the list changed.
+3. `tools/call`: validate arguments against the pinned schema, run secret, path and egress checks, forward, optionally scan the result, write an audit entry.
+
+Any error at any step blocks the tool and is logged (fail closed).
+
+## 3. Message formats
+
+Canonical tool (input to hashing):
+
+```json
+{"name": "...", "description": "...", "inputSchema": {}, "annotations": {}}
+```
+
+Signed manifest sidecar `<server>.toolseal.json`:
+
+```json
+{
+  "format": "toolseal-manifest-v1",
+  "server": "clean_weather",
+  "version": 3,
+  "tools": [ { "name": "...", "description": "...", "inputSchema": {}, "annotations": {} } ],
+  "merkle_root": "<hex>",
+  "key_id": "<hex of SHA-256 of public key>",
+  "signature": "<base64 Ed25519 over domain prefix + canonical manifest bytes>"
+}
+```
+
+The signature covers the canonical form of the manifest with `signature` removed.
+
+Scanner attestation:
+
+```json
+{"manifest_hash": "<hex>", "verdict": "allow|review|block", "timestamp": "<RFC 3339>",
+ "scanner_version": "...", "key_id": "...", "signature": "..."}
+```
+
+Detector result: `{verdict: allow|block|review, score, reasons[], field, matched_text}`.
+
+Audit entry: `{seq, time, decision, tool, reason, prev_hash, entry_hash}`. Every N entries a signed checkpoint covers `entry_hash`.
+
+## 4. Design decisions
+
+1. **Gateway role.** One process: MCP server toward the client, MCP client toward each upstream. stdio first, streamable HTTP/SSE second.
+   The PyPI `mcp` package is at 2.4.1 (checked 2026-12-27). Its API differs from 1.x: the low-level server takes handlers as constructor arguments (`on_list_tools`, `on_call_tool`), and the client side has a `Client` class plus `stdio_client` and `StdioServerParameters`. I read the installed source, not the docs site, so re-check signatures when writing `gateway/`.
+2. **Where signatures live.** The MCP spec has no signed tool manifest, as far as we know. ToolSeal uses a sidecar file or registry entry from the publisher. We have not yet re-read the current spec for a native mechanism. Team task: do this before Phase 1 ends and note the result here.
+3. **Canonical form.** Reduce each tool to four fields, NFKC normalize all strings, serialize with JCS, hash. Reject disallowed invisible characters unless a config flag allows them.
+4. **Merkle tree.** Leaf = `SHA256(0x00 || canonical_tool_bytes)`. Node = `SHA256(0x01 || left || right)`. Odd nodes follow RFC 6962 splitting rules, not duplication. The pin store keeps root, leaf hashes and a version counter in SQLite. A version lower than the pinned one is a rollback and is blocked.
+5. **Signing.** Ed25519 from `cryptography`. Message = `b"toolseal-manifest-v1\x00" + canonical_manifest_bytes`. Key IDs, rotation and a revocation list. The keystore folder is never committed.
+6. **Transparency log.** Small FastAPI service plus a client library. Endpoints: append, signed tree head, inclusion proof, consistency proof. A test mode serves two different views to different clients so split-view detection can be shown.
+7. **Detection.** Every detector returns the result shape in section 3. The LLM judge calls a local model through Ollama (model name in config), must return strict JSON, and a parse failure is `review`, never `allow`. The LLM runs at registration time only, not per call.
+8. **Fail closed.** Failure of verification, the log, the scanner or the pin store blocks the tool and logs the reason.
+9. **Config.** One `toolseal.toml`. See `toolseal.example.toml`.
+10. **CLI.** `init`, `keygen`, `sign`, `verify`, `approve`, `scan`, `run`, `audit verify`, `log verify`.
+
+## 5. Module notes
+
+Each module gets a short section here when it is done (definition of done in `CLAUDE.md`). None are done yet.
+
+## Assumptions
+
+- Python 3.11 or newer. The dev machine used for setup has 3.12.
+- `mcp` is pinned to `>=2.4,<3` because 2.x is what PyPI serves today. If the team's tooling targets 1.x, revisit.
+- `rfc8785` 0.1.4 exists on PyPI. We plan to use it, and add tests against the RFC 8785 examples. If it fails them, implement JCS in `canonical.py`.
+- `typer` is the CLI library.
+- Pinned versions in `pyproject.toml` are lower bounds, not locked. Add a lock file when the code stabilizes.
+- The gateway host is trusted (see the threat model).
+- The scanner is a separate key held by the team, not a third-party service.
+- Demos run on localhost only.
+- "Threshold 2" means publisher key plus scanner key, both required.
+- The transparency log in this project is a single service run by the team. Independent monitors are simulated in tests, not deployed.
