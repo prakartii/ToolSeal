@@ -1,0 +1,31 @@
+# Copy to toolseal.toml (git-ignored) and edit. Everything here is an example value.
+[gateway]
+transport = "stdio"          # stdio first, http later
+fail_closed = true           # do not turn this off
+
+[keys]
+keystore = "./keystore"      # never commit this folder
+revocation_list = "./keystore/revoked.json"
+
+[[upstream]]
+name = "clean_weather"
+command = ["python", "servers/clean_weather/server.py"]
+manifest = "servers/clean_weather/clean_weather.toolseal.json"
+
+[log]
+url = "http://127.0.0.1:8700"
+required = true
+
+[attestation]
+threshold = 2                # publisher + scanner
+
+[detect]
+block_score = 0.8
+review_score = 0.4
+llm_model = "llama3.1:8b"    # any model served by local Ollama
+ollama_url = "http://127.0.0.1:11434"
+
+[runtime]
+path_allowlist = ["./workspace"]
+egress_allowlist = ["api.weather.example"]
+scan_output = true

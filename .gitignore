@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.benchmarks/
+build/
+dist/
+
+# Secrets and local state (never commit)
+.env
+.env.*
+keystore/
+*.pem
+*.key
+*.sqlite
+*.sqlite3
+toolseal.toml
+*.audit.log
+
+# Raw eval output is kept; scratch output is not
+eval/results/*.tmp
