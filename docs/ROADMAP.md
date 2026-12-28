@@ -17,8 +17,8 @@ Dates and owners are `TBD`. Each task has an acceptance check. Phase tags: P0 se
 | Task | Phase | Acceptance check |
 |---|---|---|
 | Shared models for tool, manifest, verdict (pydantic) | P0 | Models import; round-trip JSON test passes |
-| `canonical.py`: NFKC, invisible and bidi flagging, JCS | P1 | Passes RFC 8785 example vectors; flags zero-width and bidi test strings |
-| `manifest.py`: reduce tool to 4 fields, hash | P1 | Same tool with reordered keys gives the same hash |
+| `canonical.py`: NFKC, invisible and bidi flagging, JCS | P1 | Passes RFC 8785 example vectors; flags zero-width and bidi test strings; non-NFKC tool name, property name or `enum` value is blocked |
+| `manifest.py`: reduce tool to 4 fields, hash | P1 | Same tool with reordered keys gives the same hash; extra fields are removed and their names reported |
 | `crypto.py`: Ed25519 sign and verify with domain prefix | P1 | Valid signature verifies; flipped byte fails; wrong prefix fails |
 | Keystore, key IDs, rotation, revocation | P2 | Revoked key fails verification |
 | `merkle.py`: tree and inclusion proofs | P1 | Matches RFC 6962 style test vectors; wrong leaf fails |
@@ -32,7 +32,8 @@ Dates and owners are `TBD`. Each task has an acceptance check. Phase tags: P0 se
 | Log service: append, tree head, proofs (FastAPI) | P2 | Append then fetch inclusion proof that verifies |
 | Signed tree heads | P2 | Tampered head fails signature check |
 | Log client library | P2 | Client rejects bad proof and unsigned head |
-| Split-view test mode | P2 | Demo 6 shows proof failure with two views |
+| Monitor and tree head comparison | P2 | Same size with different roots is blocked and both heads are saved; an older honest head passes with a consistency proof; unreachable monitor blocks |
+| Split-view test mode | P2 | Demo 6: each view passes its own proofs, then the head comparison blocks |
 | `audit.py`: hash chain | P2 | `audit verify` passes on clean log; fails if one entry is edited |
 | Periodic signed checkpoints | P2 | Truncating the log tail is detected at next checkpoint |
 
@@ -42,6 +43,7 @@ Dates and owners are `TBD`. Each task has an acceptance check. Phase tags: P0 se
 |---|---|---|
 | Re-read installed `mcp` SDK, write short notes | P0 | Notes list real class and function names used |
 | Stdio proxy: client face and upstream face | P1 | Passes `tools/list` and `tools/call` through to a clean server |
+| Forward only the canonical tool | P1 | Upstream adds poisoned `title`, `outputSchema` and `_meta`; none reaches the agent, and the dropped field names are logged |
 | Policy engine, fail-closed | P1 | Forced error in any check blocks the tool and logs why |
 | `list_changed` handling | P1 | Upstream change triggers re-fetch and re-verify before the agent sees it |
 | CLI: init, keygen, sign, verify, approve, scan, run | P1 | Each command has a test; `approve` shows diff and asks y/n |

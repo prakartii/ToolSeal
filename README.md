@@ -24,17 +24,17 @@ ToolSeal is a gateway (proxy) between the agent and one or more MCP servers. To 
 
 | Layer | Mechanism | Stops |
 |---|---|---|
-| 1. Canonical manifest | RFC 8785 JSON canonicalization, Unicode NFKC, invisible and bidi character flags | Formatting tricks, hash ambiguity, hidden characters |
+| 1. Canonical manifest | RFC 8785 JSON canonicalization, Unicode NFKC, invisible and bidi character flags. The agent receives only what was hashed | Formatting tricks, hash ambiguity, hidden characters, changes in unhashed fields |
 | 2. Signatures | Ed25519 over the canonical manifest, with a domain prefix | MITM rewriting, publisher impersonation |
 | 3. Pinning | SHA-256 leaf per tool, Merkle tree, pinned root, monotonic version | Rug pulls, rollback; gives field-level diffs |
-| 4. Transparency log | Append-only Merkle log, signed tree heads, inclusion and consistency proofs | Split view, silent history rewrite |
+| 4. Transparency log | Append-only Merkle log, signed tree heads, inclusion and consistency proofs, head comparison with a monitor | Split view, silent history rewrite |
 | 5. Scanner attestation | Scanner signs (manifest hash, verdict, time, version); default threshold is publisher plus scanner | "Signed but malicious" tools |
 | 6. Detection | Rules, optional small classifier, LLM judge for ambiguous cases. English, Hindi, Hinglish, mixed, base64-like payloads | Poisoning, shadowing |
 | 7. Runtime checks | Argument schema validation, secret and entropy checks, path and egress allowlists, optional output scan | Exfiltration via arguments, injection in results |
 | 8. Audit log | Hash-chained, periodically signed log of every allow and block | Log tampering; explains blocks |
 | 9. Transport security | Mutual TLS or certificate pinning to HTTP servers | Network MITM |
 
-If verification, the log, the scanner or the pin store fails, the tool is blocked (fail closed).
+If verification, the log, the monitor, the scanner or the pin store fails, the tool is blocked (fail closed).
 
 ## Architecture
 
@@ -85,7 +85,7 @@ All demos are local. Secrets are fake. The "attacker" is a listener on localhost
 | 3. Rug pull | `make demo-rugpull` | BLOCKED, field-level diff |
 | 4. Shadowing | `make demo-shadow` | BLOCKED |
 | 5. MITM | `make demo-mitm` | Signature check fails (capture in Wireshark) |
-| 6. Split view | `make demo-splitview` | Proof check fails |
+| 6. Split view | `make demo-splitview` | BLOCKED, tree heads conflict |
 
 None of these scripts exist yet.
 

@@ -20,16 +20,17 @@ Status: design only. Nothing here is implemented yet. Numbers are `TBD (to be me
         |  stdio / HTTP (mTLS or cert pinning)
         v
  Upstream MCP servers        Transparency log service (separate process)
+                            Monitor (separate process, compares tree heads)
 ```
 
 | Module | Job |
 |---|---|
-| `canonical.py` | NFKC normalize, flag invisible and bidi characters, serialize with RFC 8785 (JCS). |
-| `manifest.py` | Tool and manifest models. Reduces a tool to `{name, description, inputSchema, annotations}` and hashes it. |
+| `canonical.py` | NFKC normalize prose, reject non-NFKC names and schema values, flag invisible and bidi characters, serialize with RFC 8785 (JCS). |
+| `manifest.py` | Tool and manifest models. Reduces a tool to `{name, description, inputSchema, annotations}` and hashes it. The gateway forwards this reduced tool, not the upstream original. |
 | `crypto.py` | Ed25519 sign and verify, key IDs, rotation, revocation list. |
 | `merkle.py` | Merkle tree, inclusion proofs, consistency proofs. Shared by pinning and the log. |
 | `pinstore.py` | SQLite store of pinned root, leaf hashes and version counter. Produces field-level diffs. |
-| `tlog/` | Append-only log service and client. Signed tree heads. |
+| `tlog/` | Append-only log service and client. Signed tree heads. Monitor that compares heads between clients. |
 | `attest.py` | Scanner attestations and the signer threshold check. |
 | `detect/` | Rules, Unicode checks, Hinglish lexicon, LLM judge, pipeline. |
 | `runtime/` | Argument schema validation, secret and entropy checks, path and egress allowlists, output scan. |
@@ -43,11 +44,11 @@ Approval time (once per tool set, human in the loop):
 
 1. Publisher writes a manifest sidecar and signs it (`toolseal sign`).
 2. `toolseal scan` runs detection, including the LLM judge, and a scanner key signs an attestation.
-3. `toolseal approve` fetches the live `tools/list`, verifies it against the sidecar, shows the diff to the user, asks y/n, then writes the pin (root, leaves, version) and checks the log.
+3. `toolseal approve` fetches the live `tools/list`, verifies it against the sidecar, shows the diff to the user, asks y/n, checks the log proofs, compares the log's tree head with the monitor, then writes the pin (root, leaves, version). The diff shows the canonical form and lists any dropped fields.
 
 Run time (every call):
 
-1. `tools/list` from the agent: gateway fetches or reuses the verified upstream list, re-verifies against the pin, checks the signed manifest, attestation and log proof, and returns only tools that pass.
+1. `tools/list` from the agent: gateway fetches or reuses the verified upstream list, re-verifies against the pin, checks the signed manifest, attestation and log proof, and returns only tools that pass. It returns the canonical form of each tool, never the upstream original. When the gateway accepts a new tree head, it first compares it with the monitor (section 4, item 6).
 2. `notifications/tools/list_changed` from an upstream: the gateway drops its cached list, re-fetches, and re-runs all checks before telling the agent the list changed.
 3. `tools/call`: validate arguments against the pinned schema, run secret, path and egress checks, forward, optionally scan the result, write an audit entry.
 
@@ -55,7 +56,7 @@ Any error at any step blocks the tool and is logged (fail closed).
 
 ## 3. Message formats
 
-Canonical tool (input to hashing):
+Canonical tool (input to hashing, and exactly what the agent receives):
 
 ```json
 {"name": "...", "description": "...", "inputSchema": {}, "annotations": {}}
@@ -86,6 +87,13 @@ Scanner attestation:
 
 Detector result: `{verdict: allow|block|review, score, reasons[], field, matched_text}`.
 
+Signed tree head, issued by the log:
+
+```json
+{"log_id": "<key ID of the log>", "tree_size": 42, "root_hash": "<hex>",
+ "timestamp": "<RFC 3339>", "signature": "<base64 Ed25519 with its own domain prefix>"}
+```
+
 Audit entry: `{seq, time, decision, tool, reason, prev_hash, entry_hash}`. Every N entries a signed checkpoint covers `entry_hash`.
 
 ## 4. Design decisions
@@ -93,12 +101,24 @@ Audit entry: `{seq, time, decision, tool, reason, prev_hash, entry_hash}`. Every
 1. **Gateway role.** One process: MCP server toward the client, MCP client toward each upstream. stdio first, streamable HTTP/SSE second.
    The PyPI `mcp` package is at 2.4.1 (checked 2026-12-27). Its API differs from 1.x: the low-level server takes handlers as constructor arguments (`on_list_tools`, `on_call_tool`), and the client side has a `Client` class plus `stdio_client` and `StdioServerParameters`. I read the installed source, not the docs site, so re-check signatures when writing `gateway/`.
 2. **Where signatures live.** The MCP spec has no signed tool manifest, as far as we know. ToolSeal uses a sidecar file or registry entry from the publisher. We have not yet re-read the current spec for a native mechanism. Team task: do this before Phase 1 ends and note the result here.
-3. **Canonical form.** Reduce each tool to four fields, NFKC normalize all strings, serialize with JCS, hash. Reject disallowed invisible characters unless a config flag allows them.
+3. **Canonical form.** Reduce each tool to four fields, normalize, serialize with JCS, hash. Reject disallowed invisible characters unless a config flag allows them.
+   - **Forward what was hashed.** The agent receives the canonical tool and nothing else. Otherwise a server could change text that the hash does not cover, and the agent would still read it.
+   - **Dropped fields.** In the MCP schema dated 2026-07-28 (checked 2026-12-28) a tool can also have `title`, `icons`, `outputSchema` and `_meta`. Version 2025-11-25 also has `execution`. The gateway drops these and any field it does not know, and writes the dropped field names to the audit log. A dropped field does not block the tool.
+   - **Cost of dropping.** The agent loses display titles, icons and output schemas. If the team needs one of these, add it to the canonical form so that it is hashed, signed and scanned. Do not forward it unhashed. Such a change needs a new manifest format version.
+   - **Normalize prose only.** `description`, `annotations.title`, and the `title` and `description` keywords inside `inputSchema` are NFKC normalized.
+   - **Reject, do not rewrite, the rest.** The tool name, and all other keys and strings in `inputSchema` (property names, `enum`, `const`, `default`, `pattern`), must already be in NFKC form. If not, the tool is blocked. Rewriting them could make the agent send a name or value that the upstream does not accept.
+   - **Duplicate names.** Two tools with the same name from one upstream are both blocked.
 4. **Merkle tree.** Leaf = `SHA256(0x00 || canonical_tool_bytes)`. Node = `SHA256(0x01 || left || right)`. Odd nodes follow RFC 6962 splitting rules, not duplication. The pin store keeps root, leaf hashes and a version counter in SQLite. A version lower than the pinned one is a rollback and is blocked.
 5. **Signing.** Ed25519 from `cryptography`. Message = `b"toolseal-manifest-v1\x00" + canonical_manifest_bytes`. Key IDs, rotation and a revocation list. The keystore folder is never committed.
-6. **Transparency log.** Small FastAPI service plus a client library. Endpoints: append, signed tree head, inclusion proof, consistency proof. A test mode serves two different views to different clients so split-view detection can be shown.
+6. **Transparency log.** Small FastAPI service plus a client library. Endpoints: append, signed tree head, inclusion proof, consistency proof.
+   - **Why proofs are not enough.** A dishonest log can keep two trees and sign a head for each. Each client then sees valid signatures and valid proofs. The lie shows only when heads from different clients are compared.
+   - **Monitor.** A small separate process that fetches heads from the log as an ordinary client and keeps the last one it verified. The gateway asks the monitor for its head directly, not through the log.
+   - **Comparison.** Check the log's signature on both heads. Same `tree_size` and different `root_hash`: split view. Different sizes: ask the log for a consistency proof from the smaller head to the larger. A missing or invalid proof is treated as a split view.
+   - **Evidence.** Two signed heads with the same size and different roots prove that the log lied. Save both in the audit log. A missing consistency proof is a reason to block, but not proof of a lie.
+   - **When.** At approval, and each time the gateway accepts a new head. If the monitor cannot be reached, block (item 8).
+   - **Test mode.** The log serves one view to the gateway and another to the monitor, so that detection can be shown.
 7. **Detection.** Every detector returns the result shape in section 3. The LLM judge calls a local model through Ollama (model name in config), must return strict JSON, and a parse failure is `review`, never `allow`. The LLM runs at registration time only, not per call.
-8. **Fail closed.** Failure of verification, the log, the scanner or the pin store blocks the tool and logs the reason.
+8. **Fail closed.** Failure of verification, the log, the monitor, the scanner or the pin store blocks the tool and logs the reason.
 9. **Config.** One `toolseal.toml`. See `toolseal.example.toml`.
 10. **CLI.** `init`, `keygen`, `sign`, `verify`, `approve`, `scan`, `run`, `audit verify`, `log verify`.
 
@@ -117,4 +137,4 @@ Each module gets a short section here when it is done (definition of done in `CL
 - The scanner is a separate key held by the team, not a third-party service.
 - Demos run on localhost only.
 - "Threshold 2" means publisher key plus scanner key, both required.
-- The transparency log in this project is a single service run by the team. Independent monitors are simulated in tests, not deployed.
+- The transparency log in this project is a single service run by the team. The team also runs the one monitor, as a separate process on the same machine. This shows the mechanism. It does not give real independence.
