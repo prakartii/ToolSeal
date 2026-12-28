@@ -74,6 +74,8 @@ Demo and eval scripts do not exist yet. `toolseal` CLI commands: `init`, `keygen
 ## Key design points
 
 - Message signed: `b"toolseal-manifest-v1\x00" + canonical_manifest_bytes`.
+- The gateway forwards only the canonical tool (four fields), never the upstream original. Unknown fields are dropped and logged.
+- Split view is detected by comparing signed tree heads with the monitor, not by proofs alone.
 - Detector result: `{verdict: allow|block|review, score, reasons[], field, matched_text}`.
 - LLM judge: strict JSON, parse failure means `review`, runs at registration time only.
 - Pin store: SQLite with root, leaf hashes, version counter. Lower version is a rollback.

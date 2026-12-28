@@ -50,7 +50,7 @@ Each is a script in `demo/` printing PASS or BLOCKED plus the reason.
 3. Rug pull: description changes after approval, blocked with a field-level diff.
 4. Shadowing: one tool tries to redirect another tool's behaviour.
 5. MITM: tampering proxy rewrites `tools/list`, signature check fails (capture in Wireshark).
-6. Split view: two log views, inclusion or consistency proof fails.
+6. Split view: the log signs one tree head for the gateway and another for the monitor. Each view passes its own proofs. Comparing the heads shows the conflict, and the tool is blocked.
 
 The "agent" in the demos is a small scripted client, not a real LLM, unless the team decides otherwise. State this in the report.
 
