@@ -27,7 +27,7 @@ Out of scope: a compromised gateway host, malware on the user's machine, attacks
 | Rug pull | 3 pinning, 4 log, 1 canonical | A change to any forwarded field changes the leaf hash and root. Blocked with a field diff. Fields outside the hash are never forwarded. `list_changed` forces re-verification. |
 | Tool shadowing | 6 detection, 3 pinning | Cross-tool references in descriptions are flagged. Changes are pinned. |
 | Man-in-the-middle | 2 signatures, 9 transport | Rewritten `tools/list` fails signature check. mTLS or cert pinning stops it earlier. |
-| Split view | 4 log, 3 pinning | A dishonest log can sign a different tree head for each victim, and each view passes its own proofs. The gateway compares its head with the monitor's. Heads that conflict, or that no consistency proof links, are blocked. |
+| Split view | 4 log, 3 pinning | A dishonest log can sign a different tree head for each victim, and each view passes its own proofs. The gateway compares its head with a fresh one from the monitor. It blocks if the monitor is behind, if the heads conflict, or if no consistency proof leads from its head to the monitor's. |
 | "Signed but malicious" | 5 attestation, 6 detection | Needs a valid scanner attestation as well as a publisher signature. |
 | Rollback to old version | 3 pinning | Monotonic version counter. |
 | Log tampering | 8 audit | Hash chain breaks. |
