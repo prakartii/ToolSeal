@@ -17,7 +17,7 @@ Dates and owners are `TBD`. Each task has an acceptance check. Phase tags: P0 se
 | Task | Phase | Acceptance check |
 |---|---|---|
 | Shared models for tool, manifest, verdict (pydantic) | P0 | Models import; round-trip JSON test passes |
-| `canonical.py`: NFKC, invisible and bidi flagging, JCS | P1 | Passes RFC 8785 example vectors; flags zero-width and bidi test strings; non-NFKC tool name, property name or `enum` value is blocked |
+| `canonical.py`: NFKC, invisible and bidi flagging, JCS | P1 | Passes RFC 8785 example vectors; flags zero-width and bidi test strings; non-NFKC tool name, property name or `enum` value (including U+0958) is blocked |
 | `manifest.py`: reduce tool to 4 fields, hash | P1 | Same tool with reordered keys gives the same hash; extra fields are removed and their names reported |
 | `crypto.py`: Ed25519 sign and verify with domain prefix | P1 | Valid signature verifies; flipped byte fails; wrong prefix fails |
 | Keystore, key IDs, rotation, revocation | P2 | Revoked key fails verification |
