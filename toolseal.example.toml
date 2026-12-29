@@ -16,6 +16,9 @@ manifest = "servers/clean_weather/clean_weather.toolseal.json"
 url = "http://127.0.0.1:8700"
 required = true
 
+[monitor]
+url = "http://127.0.0.1:8701"  # unreachable monitor blocks the tool
+
 [attestation]
 threshold = 2                # publisher + scanner
 

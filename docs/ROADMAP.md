@@ -32,7 +32,7 @@ Dates and owners are `TBD`. Each task has an acceptance check. Phase tags: P0 se
 | Log service: append, tree head, proofs (FastAPI) | P2 | Append then fetch inclusion proof that verifies |
 | Signed tree heads | P2 | Tampered head fails signature check |
 | Log client library | P2 | Client rejects bad proof and unsigned head |
-| Monitor and tree head comparison | P2 | Same size with different roots is blocked and both heads are saved; an older honest head passes with a consistency proof; unreachable monitor blocks |
+| Monitor and tree head comparison | P2 | Same size with different roots is blocked and both heads are saved; an older gateway head passes with a consistency proof to the monitor's; a monitor head smaller than the gateway's blocks, including a forked gateway head one entry ahead; unreachable monitor blocks |
 | Split-view test mode | P2 | Demo 6: each view passes its own proofs, then the head comparison blocks |
 | `audit.py`: hash chain | P2 | `audit verify` passes on clean log; fails if one entry is edited |
 | Periodic signed checkpoints | P2 | Truncating the log tail is detected at next checkpoint |
