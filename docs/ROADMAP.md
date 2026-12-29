@@ -43,7 +43,7 @@ Dates and owners are `TBD`. Each task has an acceptance check. Phase tags: P0 se
 |---|---|---|
 | Re-read installed `mcp` SDK, write short notes | P0 | Notes list real class and function names used |
 | Stdio proxy: client face and upstream face | P1 | Passes `tools/list` and `tools/call` through to a clean server |
-| Forward only the canonical tool | P1 | Upstream adds poisoned `title`, `outputSchema` and `_meta`; none reaches the agent, and the dropped field names are logged |
+| Forward only the canonical tool | P1 | Upstream adds poisoned `title`, `outputSchema` and `_meta`; none reaches the agent, and the dropped field names are logged; a tool with `execution.taskSupport` of `required` is blocked |
 | Policy engine, fail-closed | P1 | Forced error in any check blocks the tool and logs why |
 | `list_changed` handling | P1 | Upstream change triggers re-fetch and re-verify before the agent sees it |
 | CLI: init, keygen, sign, verify, approve, scan, run | P1 | Each command has a test; `approve` shows diff and asks y/n |
