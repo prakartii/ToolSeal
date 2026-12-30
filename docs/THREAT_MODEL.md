@@ -1,6 +1,6 @@
 # Threat model
 
-Status: design. No layer is implemented yet, so nothing here has been tested.
+Status: design. Only the canonical form (layer 1) has code and unit tests. No attack has been tested end to end.
 
 ## Key point
 

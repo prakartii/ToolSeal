@@ -8,7 +8,7 @@ Working instructions for AI coding sessions on this repo.
 - It verifies tool manifests (canonical form, Ed25519 signatures, Merkle pinning, transparency log, scanner attestation).
 - It scans tool text for poisoning, and checks call arguments and results at run time.
 - Course project: BCSE309P, VIT Vellore, Team 6. Five people, five workstreams (A to E, see `docs/ROADMAP.md`).
-- Status: scaffold only. Most modules are empty stubs.
+- Status: `models.py`, `canonical.py` and `manifest.py` are done. Other modules are empty stubs.
 
 ## Tech stack
 
@@ -17,7 +17,7 @@ Python 3.11+, `mcp` (>=2.4,<3), `cryptography`, `jsonschema`, `httpx`, `fastapi`
 ## Repo layout
 
 ```
-src/toolseal/   canonical, manifest, crypto, merkle, pinstore, attest, audit, cli
+src/toolseal/   models, canonical, manifest, crypto, merkle, pinstore, attest, audit, cli
   tlog/ detect/ runtime/ gateway/
 servers/        demo upstream MCP servers (some malicious, demo only)
 mitm/           tampering proxy for the network demo
