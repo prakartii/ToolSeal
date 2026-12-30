@@ -147,7 +147,16 @@ Each module gets a short section here when it is done (definition of done in `CL
 - `reduce_tools` handles a whole list. It returns good tools sorted by name, and blocked tools with reasons.
 - An absent description becomes `""` and absent annotations become `{}`. The hash does not tell absent from empty, and the agent sees the same thing in both cases.
 - `tool_leaf_hash` is the Merkle leaf from section 4, item 4.
-- `canonical_manifest_bytes` returns the bytes to sign, without the domain prefix. `crypto.py` will add the prefix. It rejects a manifest whose tools are not canonical, unique and sorted by name. It does not check `merkle_root`. That check comes with `merkle.py`.
+- `canonical_manifest_bytes` returns the bytes to sign, without the domain prefix. `crypto.py` adds the prefix. It rejects a manifest whose tools are not canonical, unique and sorted by name. It does not check `merkle_root`. That check comes with `merkle.py`.
+
+### `crypto.py`
+
+- `sign` and `verify` take a `Domain`, which is the prefix for one purpose: manifest, attestation, tree head or audit checkpoint. A signature for one purpose fails for the others. Add a new `Domain` for each new kind of signature.
+- `verify` and `verify_manifest` return nothing on success and raise `SignatureError` on failure. `verify_manifest` can also raise `CanonicalError`. Both mean block.
+- `sign_manifest` returns a copy with `key_id` and `signature` set. It signs whatever `merkle_root` it is given.
+- `verify_manifest` needs the public key from the user's trusted keys. It does not check `merkle_root`, or that the live tools match the manifest.
+- Signatures are standard base64. Any other spelling of the same bytes is rejected.
+- Not built yet: saving and loading keys, rotation and revocation.
 
 ## Assumptions
 

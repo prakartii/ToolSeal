@@ -1,6 +1,6 @@
 # Threat model
 
-Status: design. Only the canonical form (layer 1) has code and unit tests. No attack has been tested end to end.
+Status: design. Only the canonical form (layer 1) and manifest signatures (layer 2) have code and unit tests. No attack has been tested end to end.
 
 ## Key point
 
