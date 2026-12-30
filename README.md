@@ -38,12 +38,37 @@ If verification, the log, the monitor, the scanner or the pin store fails, the t
 
 ## Architecture
 
-See `docs/ARCHITECTURE.md`.
+This is the planned design. Most parts are not built yet. Details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-<!-- TODO: the team will add its own hand-drawn diagram as docs/architecture.png -->
-![Architecture diagram](docs/architecture.png)
+<!-- TODO: the team may replace this with its own hand-drawn diagram. -->
+```mermaid
+flowchart TB
+    agent["AI agent (MCP client)"]
 
-The image is a placeholder. It does not exist yet.
+    subgraph gateway["ToolSeal gateway"]
+        policy["Policy engine: any failed check blocks the tool"]
+        verify["Verify tools: canonical form, signature, pin, attestation"]
+        runtime["Check calls: arguments, secrets, paths, egress"]
+        pins[("Pin store")]
+        audit[("Audit log")]
+        policy --> verify
+        policy --> runtime
+        policy --> audit
+        verify --> pins
+    end
+
+    scan["Scanner: runs at approval, signs a verdict"]
+    servers["Upstream MCP servers"]
+    tlog["Transparency log"]
+    monitor["Monitor"]
+
+    agent <-->|"tools/list, tools/call"| policy
+    policy <-->|"stdio or HTTP"| servers
+    scan -->|"attestation"| verify
+    verify -->|"proofs"| tlog
+    verify -->|"compare tree heads"| monitor
+    monitor -->|"fetch heads"| tlog
+```
 
 ## Install
 
