@@ -1,6 +1,6 @@
 # Architecture
 
-Status: design only. Nothing here is implemented yet. Numbers are `TBD (to be measured)`.
+Status: mostly design. Section 5 lists the modules that exist. Numbers are `TBD (to be measured)`.
 
 ## 1. Components
 
@@ -26,7 +26,8 @@ Status: design only. Nothing here is implemented yet. Numbers are `TBD (to be me
 | Module | Job |
 |---|---|
 | `canonical.py` | NFKC normalize prose, reject non-NFKC names and schema values, flag invisible and bidi characters, serialize with RFC 8785 (JCS). |
-| `manifest.py` | Tool and manifest models. Reduces a tool to `{name, description, inputSchema, annotations}` and hashes it. The gateway forwards this reduced tool, not the upstream original. |
+| `models.py` | Shared pydantic models: tool, manifest, verdict, detector result. |
+| `manifest.py` | Reduces a tool to `{name, description, inputSchema, annotations}` and hashes it. The gateway forwards this reduced tool, not the upstream original. |
 | `crypto.py` | Ed25519 sign and verify, key IDs, rotation, revocation list. |
 | `merkle.py` | Merkle tree, inclusion proofs, consistency proofs. Shared by pinning and the log. |
 | `pinstore.py` | SQLite store of pinned root, leaf hashes and version counter. Produces field-level diffs. |
@@ -126,13 +127,33 @@ Audit entry: `{seq, time, decision, tool, reason, prev_hash, entry_hash}`. Every
 
 ## 5. Module notes
 
-Each module gets a short section here when it is done (definition of done in `CLAUDE.md`). None are done yet.
+Each module gets a short section here when it is done (definition of done in `CLAUDE.md`).
+### `models.py`
+
+`CanonicalTool`, `Manifest`, `Verdict` and `DetectionResult`. All are frozen, reject unknown fields and do not convert types. In JSON the schema field is `inputSchema`, so dump with `by_alias=True`.
+
+### `canonical.py`
+
+- `normalize_prose` applies NFKC. `require_normalized` raises if NFKC would change the text. `canonicalize_schema` picks one of the two for each part of a JSON Schema. A keyword it does not know is treated as data, so it is checked and not rewritten.
+- `find_hidden` lists hidden characters: format, control (except tab, LF and CR), private use, unassigned, line and paragraph separators, variation selectors and blank fillers. All are rejected by default. This also blocks emoji that use U+FE0F, and the joiners U+200C and U+200D that some Hindi text and emoji need. Callers can pass a set of allowed characters. The config key for it does not exist yet.
+- Numbers beyond 2^53 - 1 in either direction are rejected, because JSON readers can disagree on their value. A schema with a 64-bit integer limit is therefore blocked.
+- Schemas nested deeper than 64 levels are rejected.
+- `canonical_bytes` serializes with `rfc8785`. It passes the RFC 8785 samples from sections 3.2.2 and 3.2.3 and Appendix B.
+- Every failure raises `CanonicalError` with the field and the reason.
+
+### `manifest.py`
+
+- `reduce_tool` takes one tool as `tools/list` JSON. It returns the canonical tool and the names of dropped fields, or raises `CanonicalError`. From the SDK, pass `tool.model_dump(by_alias=True, mode="json")`.
+- `reduce_tools` handles a whole list. It returns good tools sorted by name, and blocked tools with reasons.
+- An absent description becomes `""` and absent annotations become `{}`. The hash does not tell absent from empty, and the agent sees the same thing in both cases.
+- `tool_leaf_hash` is the Merkle leaf from section 4, item 4.
+- `canonical_manifest_bytes` returns the bytes to sign, without the domain prefix. `crypto.py` will add the prefix. It rejects a manifest whose tools are not canonical, unique and sorted by name. It does not check `merkle_root`. That check comes with `merkle.py`.
 
 ## Assumptions
 
 - Python 3.11 or newer. The dev machine used for setup has 3.12.
 - `mcp` is pinned to `>=2.4,<3` because 2.x is what PyPI serves today. If the team's tooling targets 1.x, revisit.
-- `rfc8785` 0.1.4 exists on PyPI. We plan to use it, and add tests against the RFC 8785 examples. If it fails them, implement JCS in `canonical.py`.
+- `rfc8785` 0.1.4 exists on PyPI. We use it. It passes the RFC 8785 examples in `tests/test_canonical.py`.
 - `typer` is the CLI library.
 - Pinned versions in `pyproject.toml` are lower bounds, not locked. Add a lock file when the code stabilizes.
 - The gateway host is trusted (see the threat model).
