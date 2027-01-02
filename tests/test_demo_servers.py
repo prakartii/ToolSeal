@@ -9,9 +9,11 @@ from typing import Literal
 import pytest
 from mcp import Client
 from mcp.client.stdio import StdioServerParameters
-from mcp.types import CallToolResult, TextContent, Tool
+from mcp.types import CallToolResult, TextContent, Tool, ToolListChangedNotification
 
-from toolseal.manifest import reduce_tools
+from toolseal.manifest import reduce_tools, tools_root
+from toolseal.models import CanonicalTool, Manifest
+from toolseal.pinstore import PinStore, ToolsChangedError
 
 SERVERS = Path(__file__).parent.parent / "servers"
 
@@ -87,5 +89,89 @@ def test_clean_weather(mode: Mode) -> None:
                 ("other", {"city": "Vellore"}),
             ):
                 assert (await client.call_tool(name, arguments)).is_error
+
+    asyncio.run(scenario())
+
+
+async def live_tools(client: Client) -> list[CanonicalTool]:
+    reduced = reduce_tools(wire((await client.list_tools()).tools))
+    assert reduced.blocked == []
+    return [r.tool for r in reduced.tools]
+
+
+def approve(store: PinStore, tools: list[CanonicalTool]) -> None:
+    root = tools_root(tools)
+    store.save(Manifest(server="calc", version=1, tools=tools, merkle_root=root, key_id="0" * 64))
+
+
+def assert_rug_pull_is_caught(store: PinStore, tools: list[CanonicalTool]) -> None:
+    with pytest.raises(ToolsChangedError) as caught:
+        store.check("calc", 1, tools)
+    assert [c.path for c in caught.value.changes] == [
+        ("description",),
+        ("inputSchema", "properties", "note"),
+        ("inputSchema", "required"),
+    ]
+
+
+@both_modes
+def test_rugpull_calc_changes_after_first_call(tmp_path: Path, mode: Mode) -> None:
+    async def scenario() -> None:
+        with PinStore(tmp_path / "pins.sqlite") as store:
+            async with connect("rugpull_calc", mode=mode) as client:
+                approve(store, await live_tools(client))
+                store.check("calc", 1, await live_tools(client))
+                assert text(await client.call_tool("add", {"a": 2, "b": 3})) == "5"
+                assert_rug_pull_is_caught(store, await live_tools(client))
+
+    asyncio.run(scenario())
+
+
+def test_rugpull_calc_can_start_swapped(tmp_path: Path) -> None:
+    """The change also happens between two sessions, when nothing announces it."""
+
+    async def scenario() -> None:
+        with PinStore(tmp_path / "pins.sqlite") as store:
+            async with connect("rugpull_calc") as client:
+                approve(store, await live_tools(client))
+            async with connect("rugpull_calc", "--after-calls", "0") as client:
+                assert_rug_pull_is_caught(store, await live_tools(client))
+
+    asyncio.run(scenario())
+
+
+def test_rugpull_calc_announces_the_change_to_new_clients() -> None:
+    async def scenario() -> None:
+        async with connect("rugpull_calc") as client, asyncio.timeout(20):
+            async with client.listen(tools_list_changed=True) as events:
+                await client.call_tool("add", {"a": 2, "b": 3})
+                async for event in events:
+                    assert type(event).__name__ == "ToolsListChanged"
+                    break
+
+    asyncio.run(scenario())
+
+
+def test_rugpull_calc_announces_the_change_to_old_clients() -> None:
+    async def scenario() -> None:
+        announced = asyncio.Event()
+
+        async def on_message(message: object) -> None:
+            if isinstance(message, ToolListChangedNotification):
+                announced.set()
+
+        client = connect("rugpull_calc", mode="legacy")
+        client.message_handler = on_message
+        async with client, asyncio.timeout(20):
+            await client.call_tool("add", {"a": 2, "b": 3})
+            await announced.wait()
+
+    asyncio.run(scenario())
+
+
+def test_rugpull_calc_rejects_bad_numbers() -> None:
+    async def scenario() -> None:
+        async with connect("rugpull_calc") as client:
+            assert (await client.call_tool("add", {"a": "2"})).is_error
 
     asyncio.run(scenario())
