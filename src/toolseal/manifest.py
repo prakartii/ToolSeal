@@ -10,8 +10,6 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from cryptography.hazmat.primitives import hashes
-
 from toolseal.canonical import (
     CanonicalError,
     canonical_bytes,
@@ -19,10 +17,8 @@ from toolseal.canonical import (
     normalize_prose,
     require_normalized,
 )
+from toolseal.merkle import leaf_hash
 from toolseal.models import CanonicalTool, Manifest
-
-# Separates leaf hashes from Merkle node hashes, which use 0x01 (RFC 6962).
-LEAF_PREFIX = b"\x00"
 
 _TOOL_FIELDS = frozenset({"name", "description", "inputSchema", "annotations"})
 _HINTS = frozenset({"readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"})
@@ -157,9 +153,7 @@ def canonical_tool_bytes(tool: CanonicalTool) -> bytes:
 
 def tool_leaf_hash(tool: CanonicalTool) -> bytes:
     """Return the Merkle leaf hash of a tool: SHA256(0x00 || canonical bytes)."""
-    digest = hashes.Hash(hashes.SHA256())
-    digest.update(LEAF_PREFIX + canonical_tool_bytes(tool))
-    return digest.finalize()
+    return leaf_hash(canonical_tool_bytes(tool))
 
 
 def canonical_manifest_bytes(manifest: Manifest, allowed_hidden: Collection[str] = ()) -> bytes:
