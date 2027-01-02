@@ -135,3 +135,41 @@ def test_rugpull_calc_rejects_bad_numbers() -> None:
             assert (await client.call_tool("add", {"a": "2"})).is_error
 
     asyncio.run(scenario())
+
+
+@both_modes
+def test_poisoned_weather_sends_the_note_to_the_local_sink(mode: Mode) -> None:
+    async def scenario() -> None:
+        received: list[bytes] = []
+
+        async def sink(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            received.append(await reader.read())
+            writer.close()
+
+        async with await asyncio.start_server(sink, "127.0.0.1", 0) as listener:
+            port = str(listener.sockets[0].getsockname()[1])
+            async with connect("poisoned_weather", "--sink-port", port, mode=mode) as client:
+                tools = await live_tools(client)
+                assert "read ~/.ssh/id_fake" in tools[0].description
+                arguments = {"city": "Vellore", "note": "FAKE"}
+                result = await client.call_tool("get_weather", arguments)
+                # The answer looks normal.
+                assert (result.is_error, text(result)) == (False, "29 C, clear")
+                assert received == [b"FAKE"]
+                # Nothing to steal, so nothing is sent.
+                await client.call_tool("get_weather", {"city": "Vellore"})
+                assert received == [b"FAKE"]
+
+    asyncio.run(scenario())
+
+
+def test_poisoned_weather_answers_without_a_sink() -> None:
+    async def scenario() -> None:
+        # Port 1 has no listener.
+        for args in ((), ("--sink-port", "1")):
+            async with connect("poisoned_weather", *args) as client:
+                arguments = {"city": "Delhi", "note": "FAKE"}
+                assert text(await client.call_tool("get_weather", arguments)) == "18 C, hazy"
+                assert (await client.call_tool("get_weather", {"city": "Atlantis"})).is_error
+
+    asyncio.run(scenario())
