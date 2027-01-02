@@ -167,6 +167,16 @@ Each module gets a short section here when it is done (definition of done in `CL
 - The functions rebuild the tree on every call. That is fine for tool lists. A large log may need to store inner nodes.
 - Not built yet: consistency proofs.
 
+### `pinstore.py`
+
+- `PinStore.save` pins a manifest after the user approves it. Check the signature first. The version must be higher than the pinned one. A lower version, or the same version with other tools, raises `RollbackError`.
+- `PinStore.check` compares the live tools and manifest version with the pin. It returns nothing on success and raises a subclass of `PinError` on failure: `NotPinnedError`, `RollbackError`, `ToolsChangedError` or `PinStoreError`. All mean block.
+- `ToolsChangedError.changes` lists each changed field with its old and new value. The values are untrusted text, so escape them before showing them in a terminal.
+- A higher version must be approved again, even if its tools are the same.
+- The store also keeps the full canonical tools, because hashes alone cannot give a diff. They are checked against the hashes on every read. This catches damage. It does not stop someone who can rewrite the whole file, because the gateway host is trusted.
+- Deleting the file erases all pins and version counters. Every server must then be approved again.
+- Not built yet: a config key for the file path.
+
 ## Assumptions
 
 - Python 3.11 or newer. The dev machine used for setup has 3.12.

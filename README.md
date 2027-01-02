@@ -2,7 +2,7 @@
 
 A cryptographic security gateway for MCP-based AI agent tools. Course project for Cryptography and Network Security Lab (BCSE309P), VIT Vellore, slot L25+L26, Team 6.
 
-Status: early. The canonical form, tool hashing, manifest signatures and shared models work. The rest is design and scaffold. The gateway does not exist yet. Nothing below has been measured.
+Status: early. The canonical form, tool hashing, manifest signatures, pin store and shared models work. The rest is design and scaffold. The gateway does not exist yet. Nothing below has been measured.
 
 ## Problem
 
