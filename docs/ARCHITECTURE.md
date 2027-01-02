@@ -50,7 +50,7 @@ Approval time (once per tool set, human in the loop):
 Run time (every call):
 
 1. `tools/list` from the agent: gateway fetches or reuses the verified upstream list, re-verifies against the pin, checks the signed manifest, attestation and log proof, and returns only tools that pass. It returns the canonical form of each tool, never the upstream original. When the gateway accepts a new tree head, it first compares it with the monitor (section 4, item 6).
-2. `notifications/tools/list_changed` from an upstream: the gateway drops its cached list, re-fetches, and re-runs all checks before telling the agent the list changed.
+2. `notifications/tools/list_changed` from an upstream: the gateway drops its cached list, re-fetches, and re-runs all checks before telling the agent the list changed. In `mcp` 2.4.1 this notice depends on the protocol version. From 2026-07-28 the gateway must ask for it with `Client.listen(tools_list_changed=True)`. On older versions it arrives through `message_handler`. The gateway must handle both. A server can also change a tool and say nothing, so the gateway cannot rely on the notice alone.
 3. `tools/call`: validate arguments against the pinned schema, run secret, path and egress checks, forward, optionally scan the result, write an audit entry.
 
 Any error at any step blocks the tool and is logged (fail closed).
@@ -176,6 +176,12 @@ Each module gets a short section here when it is done (definition of done in `CL
 - The store also keeps the full canonical tools, because hashes alone cannot give a diff. They are checked against the hashes on every read. This catches damage. It does not stop someone who can rewrite the whole file, because the gateway host is trusted.
 - Deleting the file erases all pins and version counters. Every server must then be approved again.
 - Not built yet: a config key for the file path.
+
+### Demo servers
+
+- `servers/clean_weather` and `servers/rugpull_calc` are stdio scripts with no dependency on `toolseal`. Their schemas are written by hand, so an SDK update cannot change a pinned tool.
+- `rugpull_calc` swaps its tool after the first call. With `--after-calls 0` it starts swapped.
+- The tests run each server as a subprocess and kill it if it contacts anything beyond localhost.
 
 ## Assumptions
 
