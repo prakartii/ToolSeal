@@ -49,6 +49,10 @@ class PinStoreError(PinError):
     """The pin store cannot be read or written, or its content is damaged."""
 
 
+class RollbackError(PinError):
+    """The version is older than the pinned one, or was reused for other tools."""
+
+
 @dataclass(frozen=True)
 class Change:
     """One difference between two lists of tools.
@@ -172,11 +176,15 @@ class PinStore:
         """Pin the tools of a manifest that the user has just approved.
 
         Check the signature first with `verify_manifest`. Raises CanonicalError
-        if the tools are not canonical or do not match `merkle_root`.
+        if the tools are not canonical or do not match `merkle_root`, and
+        RollbackError if the version is not newer. Saving the same pin again is
+        allowed and changes nothing.
         """
         canonical_manifest_bytes(manifest, allowed_hidden)
         server = manifest.server
         with self._transaction():
+            # Read inside the transaction, so two approvals cannot overtake each other.
+            _reject_rollback(self.get(server), manifest)
             self._db.execute("DELETE FROM pinned_tools WHERE server = ?", (server,))
             self._db.execute(
                 "INSERT OR REPLACE INTO pins VALUES (?, ?, ?)",
@@ -210,6 +218,16 @@ class PinStore:
         if not constant_time.bytes_eq(tools_root(tools).encode(), merkle_root.encode()):
             raise PinStoreError(f"pin of {server!a} is damaged")
         return Pin(server, version, merkle_root, tuple(tools))
+
+
+def _reject_rollback(pin: Pin | None, manifest: Manifest) -> None:
+    """Raise if this manifest must not replace the current pin."""
+    if pin is None or manifest.version > pin.version:
+        return
+    if manifest.version < pin.version:
+        raise RollbackError(f"version {manifest.version} is older than pinned {pin.version}")
+    if manifest.merkle_root != pin.merkle_root:
+        raise RollbackError(f"version {pin.version} is already pinned with other tools")
 
 
 def _load_tool(name: str, leaf: bytes, canonical: bytes) -> CanonicalTool:

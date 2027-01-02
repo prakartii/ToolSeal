@@ -9,7 +9,7 @@ import pytest
 from toolseal.canonical import CanonicalError
 from toolseal.manifest import reduce_tool, tools_root
 from toolseal.models import CanonicalTool, Manifest
-from toolseal.pinstore import Change, Pin, PinStore, PinStoreError, diff_tools
+from toolseal.pinstore import Change, Pin, PinStore, PinStoreError, RollbackError, diff_tools
 
 
 def make_tool(name: str = "add", **changes: Any) -> CanonicalTool:
@@ -183,3 +183,33 @@ def test_file_that_is_not_a_pin_store_is_an_error(tmp_path: Path) -> None:
     for bad in (text, newer, tmp_path, tmp_path / "missing" / "pins.sqlite"):
         with pytest.raises(PinStoreError):
             PinStore(bad)
+
+
+def test_older_version_is_rejected(path: Path) -> None:
+    with PinStore(path) as store:
+        store.save(make_manifest(make_tool("a"), version=3))
+        for tool in (make_tool("a"), make_tool("b")):
+            with pytest.raises(RollbackError):
+                store.save(make_manifest(tool, version=2))
+        pin = store.get("calc")
+    assert pin is not None
+    assert (pin.version, pin.tools) == (3, (make_tool("a"),))
+
+
+def test_version_cannot_be_reused_for_other_tools(path: Path) -> None:
+    with PinStore(path) as store:
+        store.save(make_manifest(make_tool("a")))
+        store.save(make_manifest(make_tool("a")))
+        with pytest.raises(RollbackError):
+            store.save(make_manifest(make_tool("b")))
+
+
+def test_damaged_pin_cannot_be_replaced(path: Path) -> None:
+    """Otherwise damage would also erase the version counter."""
+    with PinStore(path) as store:
+        store.save(make_manifest(make_tool("a"), version=3))
+        with sqlite3.connect(path) as other:
+            other.execute("UPDATE pins SET merkle_root = 'x', version = 1")
+        other.close()
+        with pytest.raises(PinStoreError):
+            store.save(make_manifest(make_tool("b"), version=2))
