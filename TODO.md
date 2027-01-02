@@ -71,7 +71,7 @@ The acceptance check for each roadmap task is in [docs/ROADMAP.md](docs/ROADMAP.
 - [ ] Demo server: `shadow_mail` (P1)
 - [ ] Demo 1: baseline, no ToolSeal (P1)
 - [ ] Demo 2: poisoned server blocked (P1)
-- [ ] Demo 3: rug pull (P1)
+- [x] Demo 3: rug pull (P1)
 - [ ] Demo 4: shadowing (P1/P2)
 - [ ] Demo 5: MITM (P2)
 - [ ] Demo 6: split view (P2)

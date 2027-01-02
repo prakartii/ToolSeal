@@ -41,7 +41,7 @@ make demo-splitview   demo 6
 make eval             detection metrics and latency
 ```
 
-Demo and eval scripts do not exist yet. `toolseal` CLI commands: `init`, `keygen`, `sign`, `verify`, `approve`, `scan`, `run`, `audit verify`, `log verify` (planned).
+Only demo 3 exists. The other demos and the eval scripts do not exist yet. `toolseal` CLI commands: `init`, `keygen`, `sign`, `verify`, `approve`, `scan`, `run`, `audit verify`, `log verify` (planned).
 
 ## Conventions
 

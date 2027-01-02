@@ -12,7 +12,7 @@ lint:
 	$(PY) -m ruff check src tests servers demo
 	$(PY) -m mypy src
 
-# Demos are TBD until the gateway exists. Each target will run one script in demo/.
+# Each target runs one script in demo/. Only 03_rugpull.py exists so far.
 demo-baseline:
 	$(PY) demo/01_baseline.py
 demo-blocked:

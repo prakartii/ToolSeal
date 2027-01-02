@@ -112,7 +112,7 @@ All demos are local. Secrets are fake. The "attacker" is a listener on localhost
 | 5. MITM | `make demo-mitm` | Signature check fails (capture in Wireshark) |
 | 6. Split view | `make demo-splitview` | BLOCKED, tree heads conflict |
 
-None of these scripts exist yet.
+Only demo 3 exists so far. On Linux and macOS, run `make demo-rugpull` with the virtual environment active. Without `make`, run `python demo/03_rugpull.py`.
 
 ## Evaluation plan
 
