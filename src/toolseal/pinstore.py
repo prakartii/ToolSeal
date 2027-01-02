@@ -49,6 +49,18 @@ class PinStoreError(PinError):
     """The pin store cannot be read or written, or its content is damaged."""
 
 
+class NotPinnedError(PinError):
+    """The user has not approved this server, or not this version of it."""
+
+
+class ToolsChangedError(PinError):
+    """The tools differ from the approved ones. `changes` lists how."""
+
+    def __init__(self, server: str, changes: "list[Change]") -> None:
+        super().__init__(f"tools of {server!a} changed after approval")
+        self.changes = changes
+
+
 class RollbackError(PinError):
     """The version is older than the pinned one, or was reused for other tools."""
 
@@ -218,6 +230,23 @@ class PinStore:
         if not constant_time.bytes_eq(tools_root(tools).encode(), merkle_root.encode()):
             raise PinStoreError(f"pin of {server!a} is damaged")
         return Pin(server, version, merkle_root, tuple(tools))
+
+    def check(self, server: str, version: int, tools: Sequence[CanonicalTool]) -> None:
+        """Return if these are exactly the approved tools. Raise PinError if not.
+
+        `version` is the version in the signed manifest. `tools` are the live
+        tools, reduced with `reduce_tools`. Their order does not matter.
+        """
+        pin = self.get(server)
+        if pin is None:
+            raise NotPinnedError(f"{server!a} was never approved")
+        if version < pin.version:
+            raise RollbackError(f"version {version} is older than pinned {pin.version}")
+        live = sorted(tools, key=lambda tool: tool.name)
+        if not constant_time.bytes_eq(tools_root(live).encode(), pin.merkle_root.encode()):
+            raise ToolsChangedError(server, diff_tools(pin.tools, live))
+        if version > pin.version:
+            raise NotPinnedError(f"version {version} is not approved, only {pin.version}")
 
 
 def _reject_rollback(pin: Pin | None, manifest: Manifest) -> None:
