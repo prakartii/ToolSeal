@@ -6,7 +6,13 @@ which builds trees with RFC 6962 hashing.
 
 import pytest
 
-from toolseal.merkle import leaf_hash, root_hash
+from toolseal.merkle import (
+    ProofError,
+    inclusion_proof,
+    leaf_hash,
+    root_hash,
+    verify_inclusion,
+)
 
 LEAF_DATA = [
     bytes.fromhex(data)
@@ -67,3 +73,69 @@ def test_order_changes_the_root() -> None:
 def test_inner_node_is_not_a_leaf() -> None:
     """Without prefixes, two leaf hashes joined as data would hash to their parent."""
     assert leaf_hash(LEAVES[0] + LEAVES[1]) != root_hash(LEAVES[:2])
+
+
+# Each proof is written with hashes from the same source, so it is checked by hand:
+# (size, index, proof). NODE_45 and NODE_67 are the parents of leaves 4, 5 and 6, 7.
+NODE_23 = "5f083f0a1a33ca076a95279832580db3e0ef4584bdff1f54c8a360f50de3031e"
+NODE_45 = "0ebc5d3437fbe2db158b9f126a1d118e308181031d0a949f8dededebc558ef6a"
+NODE_67 = "ca854ea128ed050b41b35ffc1b87b8eb2bde461e9e3b5596ece6b9d5975a0ae0"
+NODE_4567 = "6b47aaf29ee3c2af9af889bc1fb9254dabd31177f16232dd6aab035ca39bf6e4"
+PROOFS = [
+    (1, 0, []),
+    (3, 2, [ROOT_HASHES[2]]),
+    (5, 1, [LEAF_HASHES[0], NODE_23, LEAF_HASHES[4]]),
+    (5, 4, [ROOT_HASHES[4]]),
+    (7, 6, [NODE_45, ROOT_HASHES[4]]),
+    (8, 0, [LEAF_HASHES[1], NODE_23, NODE_4567]),
+    (8, 5, [LEAF_HASHES[4], NODE_67, ROOT_HASHES[4]]),
+]
+
+
+@pytest.mark.parametrize(("size", "index", "expected"), PROOFS)
+def test_inclusion_proof_vectors(size: int, index: int, expected: list[str]) -> None:
+    assert [part.hex() for part in inclusion_proof(LEAVES[:size], index)] == expected
+
+
+@pytest.mark.parametrize("size", range(1, 34))
+def test_every_leaf_verifies_only_at_its_own_index(size: int) -> None:
+    leaves = [leaf_hash(bytes([i])) for i in range(size)]
+    root = root_hash(leaves)
+    for index, leaf in enumerate(leaves):
+        proof = inclusion_proof(leaves, index)
+        verify_inclusion(leaf, index, size, proof, root)
+        for wrong in {-1, size, *range(size)} - {index}:
+            with pytest.raises(ProofError):
+                verify_inclusion(leaf, wrong, size, proof, root)
+
+
+def test_altered_inclusion_proofs_fail() -> None:
+    root = root_hash(LEAVES)
+    proof = inclusion_proof(LEAVES, 5)
+    other = b"\x00" * 32
+    cases: list[tuple[bytes, list[bytes], bytes]] = [
+        (LEAVES[4], proof, root),  # wrong leaf
+        (LEAVES[5], proof, other),  # wrong root
+        (LEAVES[5], proof[:-1], root),  # too short
+        (LEAVES[5], [*proof, other], root),  # too long
+        (LEAVES[5], proof[::-1], root),  # wrong order
+        (LEAVES[5], [], root),
+        (LEAVES[5], [proof[0][:-1], *proof[1:]], root),  # wrong hash length
+        (LEAVES[5][:-1], proof, root),
+        (LEAVES[5], proof, root[:-1]),
+    ]
+    cases += [(LEAVES[5], [*proof[:i], other, *proof[i + 1 :]], root) for i in range(len(proof))]
+    for leaf, parts, claimed_root in cases:
+        with pytest.raises(ProofError):
+            verify_inclusion(leaf, 5, 8, parts, claimed_root)
+
+
+def test_empty_tree_contains_nothing() -> None:
+    with pytest.raises(ProofError):
+        verify_inclusion(LEAVES[0], 0, 0, [], root_hash([]))
+
+
+@pytest.mark.parametrize("index", [-1, 8])
+def test_no_proof_for_a_missing_leaf(index: int) -> None:
+    with pytest.raises(IndexError):
+        inclusion_proof(LEAVES, index)
