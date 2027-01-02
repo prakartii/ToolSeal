@@ -9,7 +9,7 @@ test:
 	$(PY) -m pytest
 
 lint:
-	$(PY) -m ruff check src tests
+	$(PY) -m ruff check src tests servers
 	$(PY) -m mypy src
 
 # Demos are TBD until the gateway exists. Each target will run one script in demo/.
