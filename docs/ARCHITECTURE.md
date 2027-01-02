@@ -147,16 +147,25 @@ Each module gets a short section here when it is done (definition of done in `CL
 - `reduce_tools` handles a whole list. It returns good tools sorted by name, and blocked tools with reasons.
 - An absent description becomes `""` and absent annotations become `{}`. The hash does not tell absent from empty, and the agent sees the same thing in both cases.
 - `tool_leaf_hash` is the Merkle leaf from section 4, item 4.
-- `canonical_manifest_bytes` returns the bytes to sign, without the domain prefix. `crypto.py` adds the prefix. It rejects a manifest whose tools are not canonical, unique and sorted by name. It does not check `merkle_root`. That check comes with `merkle.py`.
+- `canonical_manifest_bytes` returns the bytes to sign, without the domain prefix. `crypto.py` adds the prefix. It rejects a manifest whose tools are not canonical, unique and sorted by name. It also rejects a `merkle_root` that does not match the tools.
+- `tools_root` computes the `merkle_root` of a tool list, in the order given. Use it when you build a manifest.
 
 ### `crypto.py`
 
 - `sign` and `verify` take a `Domain`, which is the prefix for one purpose: manifest, attestation, tree head or audit checkpoint. A signature for one purpose fails for the others. Add a new `Domain` for each new kind of signature.
 - `verify` and `verify_manifest` return nothing on success and raise `SignatureError` on failure. `verify_manifest` can also raise `CanonicalError`. Both mean block.
-- `sign_manifest` returns a copy with `key_id` and `signature` set. It signs whatever `merkle_root` it is given.
-- `verify_manifest` needs the public key from the user's trusted keys. It does not check `merkle_root`, or that the live tools match the manifest.
+- `sign_manifest` returns a copy with `key_id` and `signature` set. It raises `CanonicalError` if `merkle_root` does not match the tools.
+- `verify_manifest` needs the public key from the user's trusted keys. It does not check that the live tools match the manifest. The gateway must do that.
 - Signatures are standard base64. Any other spelling of the same bytes is rejected.
 - Not built yet: saving and loading keys, rotation and revocation.
+
+### `merkle.py`
+
+- `leaf_hash` hashes the data of one leaf. All other functions take leaf hashes, not data.
+- `root_hash` and `inclusion_proof` use the RFC 6962 tree shape. The tests use the published vectors from `github.com/transparency-dev/merkle`.
+- `verify_inclusion` returns nothing on success and raises `ProofError` on failure. It needs a tree size and root that the caller already trusts.
+- The functions rebuild the tree on every call. That is fine for tool lists. A large log may need to store inner nodes.
+- Not built yet: consistency proofs.
 
 ## Assumptions
 

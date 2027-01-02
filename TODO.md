@@ -18,7 +18,7 @@ The acceptance check for each roadmap task is in [docs/ROADMAP.md](docs/ROADMAP.
 - [x] `canonical.py`: NFKC, hidden character checks, RFC 8785 (P1)
 - [x] `manifest.py`: reduce a tool to four fields and hash it (P1)
 - [x] `crypto.py`: Ed25519 sign and verify with domain prefix (P1)
-- [ ] `merkle.py`: tree and inclusion proofs (P1)
+- [x] `merkle.py`: tree and inclusion proofs (P1)
 - [ ] `pinstore.py`: SQLite pins, version counter, field-level diff (P1)
 - [ ] `merkle.py`: consistency proofs (P2)
 - [ ] Keystore, key IDs, rotation, revocation (P2)

@@ -8,7 +8,7 @@ Working instructions for AI coding sessions on this repo.
 - It verifies tool manifests (canonical form, Ed25519 signatures, Merkle pinning, transparency log, scanner attestation).
 - It scans tool text for poisoning, and checks call arguments and results at run time.
 - Course project: BCSE309P, VIT Vellore, Team 6. Five people, five workstreams (A to E, see `docs/ROADMAP.md`).
-- Status: `models.py`, `canonical.py`, `manifest.py` and `crypto.py` (sign and verify only) are done. Other modules are empty stubs.
+- Status: `models.py`, `canonical.py`, `manifest.py`, `crypto.py` (sign and verify only) and `merkle.py` (no consistency proofs yet) are done. Other modules are empty stubs.
 
 ## Tech stack
 
