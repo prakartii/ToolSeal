@@ -73,7 +73,8 @@ def sign_manifest(
 ) -> Manifest:
     """Return a copy of the manifest with `key_id` and `signature` set for this key.
 
-    Raises CanonicalError if the tools are not in canonical form.
+    Raises CanonicalError if the tools are not in canonical form, or if
+    `merkle_root` does not match them.
     """
     unsigned = manifest.model_copy(
         update={"key_id": key_id(private_key.public_key()), "signature": None}
@@ -89,8 +90,8 @@ def verify_manifest(
 
     `public_key` must come from the user's trusted keys, never from the server
     or the manifest. Raises SignatureError, or CanonicalError if the tools are
-    not in canonical form. Both mean block. Does not check `merkle_root`, or
-    that the live tools match the manifest.
+    not in canonical form or `merkle_root` does not match them. Both mean block.
+    Does not check that the live tools match the manifest.
     """
     if manifest.signature is None:
         raise SignatureError("manifest is not signed")

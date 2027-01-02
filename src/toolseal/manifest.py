@@ -10,6 +10,8 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from cryptography.hazmat.primitives import constant_time
+
 from toolseal.canonical import (
     CanonicalError,
     canonical_bytes,
@@ -17,7 +19,7 @@ from toolseal.canonical import (
     normalize_prose,
     require_normalized,
 )
-from toolseal.merkle import leaf_hash
+from toolseal.merkle import leaf_hash, root_hash
 from toolseal.models import CanonicalTool, Manifest
 
 _TOOL_FIELDS = frozenset({"name", "description", "inputSchema", "annotations"})
@@ -156,11 +158,17 @@ def tool_leaf_hash(tool: CanonicalTool) -> bytes:
     return leaf_hash(canonical_tool_bytes(tool))
 
 
+def tools_root(tools: Sequence[CanonicalTool]) -> str:
+    """Return the hex Merkle root of a list of tools, in the given order."""
+    return root_hash([tool_leaf_hash(tool) for tool in tools]).hex()
+
+
 def canonical_manifest_bytes(manifest: Manifest, allowed_hidden: Collection[str] = ()) -> bytes:
     """Serialize a manifest without its signature. crypto.py signs the result.
 
     Raises CanonicalError if the tools are not canonical, unique and sorted by
-    name. A sidecar file comes from outside, so its tools cannot be assumed clean.
+    name, or if `merkle_root` is not the root of the tools. A sidecar file comes
+    from outside, so its tools cannot be assumed clean.
     """
     require_normalized(manifest.server, "server", allowed_hidden)
     names = [tool.name for tool in manifest.tools]
@@ -171,4 +179,8 @@ def canonical_manifest_bytes(manifest: Manifest, allowed_hidden: Collection[str]
         # Compare bytes, because Python treats True and 1 as equal.
         if reduced.dropped or canonical_tool_bytes(reduced.tool) != canonical_tool_bytes(tool):
             raise CanonicalError("tools", f"{tool.name!a} is not in canonical form")
+    if not constant_time.bytes_eq(
+        manifest.merkle_root.encode(), tools_root(manifest.tools).encode()
+    ):
+        raise CanonicalError("merkle_root", "does not match the tools")
     return canonical_bytes(manifest.model_dump(by_alias=True, exclude={"signature"}))

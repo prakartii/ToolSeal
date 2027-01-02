@@ -17,7 +17,7 @@ from toolseal.crypto import (
     verify,
     verify_manifest,
 )
-from toolseal.manifest import canonical_manifest_bytes, reduce_tool
+from toolseal.manifest import canonical_manifest_bytes, reduce_tool, tools_root
 from toolseal.models import Manifest
 
 RFC8032_SEED = bytes.fromhex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
@@ -33,7 +33,7 @@ def make_manifest(**changes: Any) -> Manifest:
         "server": "calc",
         "version": 1,
         "tools": [tool],
-        "merkle_root": "0" * 64,
+        "merkle_root": tools_root([tool]),
         "key_id": "0" * 64,
     }
     return Manifest(**(data | changes))
@@ -122,15 +122,24 @@ def test_any_edited_manifest_field_fails() -> None:
     changes: list[dict[str, Any]] = [
         {"server": "other"},
         {"version": 2},
-        {"tools": []},
-        {"tools": [poisoned]},
-        {"merkle_root": "1" * 64},
+        {"tools": [], "merkle_root": tools_root([])},
+        {"tools": [poisoned], "merkle_root": tools_root([poisoned])},
         {"key_id": key_id(OTHER_KEY.public_key())},
         {"signature": None},
     ]
     for change in changes:
         with pytest.raises(SignatureError):
             verify_manifest(signed.model_copy(update=change), KEY.public_key())
+
+
+def test_root_that_does_not_match_the_tools_is_neither_signed_nor_verified() -> None:
+    signed = sign_manifest(make_manifest(), KEY)
+    for change in ({"merkle_root": "1" * 64}, {"tools": []}):
+        edited = signed.model_copy(update=change)
+        with pytest.raises(CanonicalError):
+            sign_manifest(edited, KEY)
+        with pytest.raises(CanonicalError):
+            verify_manifest(edited, KEY.public_key())
 
 
 def test_manifest_from_another_publisher_fails() -> None:

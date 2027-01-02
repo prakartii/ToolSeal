@@ -14,6 +14,7 @@ from toolseal.manifest import (
     reduce_tool,
     reduce_tools,
     tool_leaf_hash,
+    tools_root,
 )
 from toolseal.models import CanonicalTool, Manifest
 
@@ -157,10 +158,10 @@ def manifest(**changes: Any) -> Manifest:
         "server": "clean_weather",
         "version": 1,
         "tools": tools,
-        "merkle_root": "0" * 64,
         "key_id": "1" * 64,
-    }
-    return Manifest(**(data | changes))
+    } | changes
+    data.setdefault("merkle_root", tools_root(data["tools"]))
+    return Manifest(**data)
 
 
 def test_manifest_bytes_leave_out_only_the_signature() -> None:
@@ -196,3 +197,19 @@ def test_manifest_with_unclean_tools_is_rejected() -> None:
             canonical_manifest_bytes(manifest(tools=tools))
     with pytest.raises(CanonicalError):
         canonical_manifest_bytes(manifest(server="ｃlean"))
+
+
+def test_tools_root_vectors() -> None:
+    a, b = manifest().tools
+    assert tools_root([]) == hashlib.sha256(b"").hexdigest()
+    assert tools_root([a]) == tool_leaf_hash(a).hex()
+    node = b"\x01" + tool_leaf_hash(a) + tool_leaf_hash(b)
+    assert tools_root([a, b]) == hashlib.sha256(node).hexdigest()
+
+
+def test_manifest_with_the_wrong_root_is_rejected() -> None:
+    a, b = manifest().tools
+    for wrong in ("0" * 64, tools_root([a]), tools_root([b, a])):
+        with pytest.raises(CanonicalError) as caught:
+            canonical_manifest_bytes(manifest(merkle_root=wrong))
+        assert caught.value.field == "merkle_root"
