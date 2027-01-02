@@ -36,10 +36,10 @@ The acceptance check for each roadmap task is in [docs/ROADMAP.md](docs/ROADMAP.
 ## C. Gateway and network
 
 - [ ] Notes on the installed `mcp` SDK (P0)
-- [ ] Stdio proxy: client side and upstream side (P1)
-- [ ] Forward only the canonical tool (P1). `manifest.py` already builds it. The gateway part is left.
-- [ ] Policy engine, fail closed (P1)
-- [ ] `list_changed` handling (P1)
+- [x] Stdio proxy: client side and upstream side (P1). One upstream for now.
+- [x] Forward only the canonical tool (P1)
+- [x] Policy engine, fail closed (P1). Checks signature and pin. Add each new check as it is built.
+- [x] `list_changed` handling (P1)
 - [ ] CLI: `init`, `keygen`, `sign`, `verify`, `approve`, `scan`, `run` (P1)
 - [ ] CLI: `audit verify`, `log verify` (P2)
 - [ ] HTTP/SSE transport (P2)
@@ -85,7 +85,7 @@ The acceptance check for each roadmap task is in [docs/ROADMAP.md](docs/ROADMAP.
 - [ ] Allow the emoji marker U+FE0F in descriptions? It is blocked now, so a tool with some common emoji is blocked.
 - [ ] Allow the joiners U+200C and U+200D, which some Hindi text needs?
 - [ ] Add a config key for allowed hidden characters. The code accepts a list, but the config has no key for it.
-- [ ] Decide what to do with the server-level `instructions` text in MCP. The design does not cover it.
+- [ ] Decide what to do with the server-level `instructions` text in MCP. The gateway does not forward it now. Confirm this choice.
 - [ ] Remove the registration numbers from the README? The repo is public.
 - [ ] Re-read the MCP spec for a native signed manifest (`docs/ARCHITECTURE.md`, section 4, item 2).
 - [ ] Do the literature check and cite related work properly.

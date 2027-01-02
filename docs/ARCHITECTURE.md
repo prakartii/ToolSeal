@@ -49,8 +49,8 @@ Approval time (once per tool set, human in the loop):
 
 Run time (every call):
 
-1. `tools/list` from the agent: gateway fetches or reuses the verified upstream list, re-verifies against the pin, checks the signed manifest, attestation and log proof, and returns only tools that pass. It returns the canonical form of each tool, never the upstream original. When the gateway accepts a new tree head, it first compares it with the monitor (section 4, item 6).
-2. `notifications/tools/list_changed` from an upstream: the gateway drops its cached list, re-fetches, and re-runs all checks before telling the agent the list changed. In `mcp` 2.4.1 this notice depends on the protocol version. From 2026-07-28 the gateway must ask for it with `Client.listen(tools_list_changed=True)`. On older versions it arrives through `message_handler`. The gateway must handle both. A server can also change a tool and say nothing, so the gateway cannot rely on the notice alone.
+1. `tools/list` from the agent: gateway fetches the upstream list, re-verifies against the pin, checks the signed manifest, attestation and log proof, and returns only tools that pass. It returns the canonical form of each tool, never the upstream original. When the gateway accepts a new tree head, it first compares it with the monitor (section 4, item 6).
+2. `notifications/tools/list_changed` from an upstream: the gateway keeps no cached list. It passes the notice on, and the agent's next `tools/list` runs all checks before the agent sees a change. In `mcp` 2.4.1 this notice depends on the protocol version. From 2026-07-28 the gateway must ask for it with `Client.listen(tools_list_changed=True)`. On older versions it arrives through `message_handler`. The gateway must handle both. A server can also change a tool and say nothing, so the gateway cannot rely on the notice alone.
 3. `tools/call`: validate arguments against the pinned schema, run secret, path and egress checks, forward, optionally scan the result, write an audit entry.
 
 Any error at any step blocks the tool and is logged (fail closed).
@@ -176,6 +176,17 @@ Each module gets a short section here when it is done (definition of done in `CL
 - The store also keeps the full canonical tools, because hashes alone cannot give a diff. They are checked against the hashes on every read. This catches damage. It does not stop someone who can rewrite the whole file, because the gateway host is trusted.
 - Deleting the file erases all pins and version counters. Every server must then be approved again.
 - Not built yet: a config key for the file path.
+
+### `gateway/`
+
+- `upstream.py` holds the check. `Upstream.approved_tools` verifies the manifest signature, fetches the live tools, reduces them, and compares them with the pin and the manifest. Any exception blocks the whole server.
+- `proxy.py` holds the MCP server that the agent talks to. `open_gateway` starts one upstream over stdio. `serve_stdio` also serves the agent on stdin and stdout.
+- The check runs on every `tools/list` and every `tools/call`, with a fresh list from the server. This costs one extra request per call. The latency is TBD (to be measured). A server can still change a tool between the check and the call.
+- A blocked server shows no tools, and calls to it return a fixed refusal. Details go to the log only, with untrusted text escaped, because they can contain poisoned text.
+- A single tool with no canonical form is left out and logged. It does not block the other tools.
+- Server `instructions`, result `_meta` and output schemas are not forwarded. Tool results are forwarded without a scan.
+- Change notices are passed on in both protocol versions. They do not replace the check.
+- Not built yet: argument checks, attestation, the transparency log, the audit log, more than one upstream, and the `toolseal run` command.
 
 ### Demo servers
 

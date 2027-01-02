@@ -1,6 +1,6 @@
 # Threat model
 
-Status: design. Only the canonical form (layer 1), manifest signatures (layer 2) and pinning (layer 3) have code and unit tests. No attack has been tested end to end.
+Status: design. Only the canonical form (layer 1), manifest signatures (layer 2) and pinning (layer 3) have code and unit tests. The rug pull has been tested end to end with a demo server. No other attack has.
 
 ## Key point
 

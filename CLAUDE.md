@@ -8,7 +8,7 @@ Working instructions for AI coding sessions on this repo.
 - It verifies tool manifests (canonical form, Ed25519 signatures, Merkle pinning, transparency log, scanner attestation).
 - It scans tool text for poisoning, and checks call arguments and results at run time.
 - Course project: BCSE309P, VIT Vellore, Team 6. Five people, five workstreams (A to E, see `docs/ROADMAP.md`).
-- Status: `models.py`, `canonical.py`, `manifest.py`, `crypto.py` (sign and verify only), `merkle.py` (no consistency proofs yet) and `pinstore.py` are done. So are the demo servers `clean_weather` and `rugpull_calc`. Other modules are empty stubs.
+- Status: `models.py`, `canonical.py`, `manifest.py`, `crypto.py` (sign and verify only), `merkle.py` (no consistency proofs yet) and `pinstore.py` are done. So are the demo servers `clean_weather` and `rugpull_calc`, and a basic gateway for one stdio upstream (signature and pin checks only). Other modules are empty stubs.
 
 ## Tech stack
 
@@ -79,4 +79,4 @@ Demo and eval scripts do not exist yet. `toolseal` CLI commands: `init`, `keygen
 - Detector result: `{verdict: allow|block|review, score, reasons[], field, matched_text}`.
 - LLM judge: strict JSON, parse failure means `review`, runs at registration time only.
 - Pin store: SQLite with root, leaf hashes, version counter. Lower version is a rollback.
-- `notifications/tools/list_changed` means re-fetch and re-verify before the agent sees the change.
+- `notifications/tools/list_changed` is passed on to the agent. Every list and call re-fetches and re-verifies, so the agent never sees an unchecked change.
