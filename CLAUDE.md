@@ -8,7 +8,7 @@ Working instructions for AI coding sessions on this repo.
 - It verifies tool manifests (canonical form, Ed25519 signatures, Merkle pinning, transparency log, scanner attestation).
 - It scans tool text for poisoning, and checks call arguments and results at run time.
 - Course project: BCSE309P, VIT Vellore, Team 6. Five people, five workstreams (A to E, see `docs/ROADMAP.md`).
-- Status: `models.py`, `canonical.py`, `manifest.py`, `crypto.py` (sign and verify only), `merkle.py` (no consistency proofs yet) and `pinstore.py` are done. So are the demo servers `clean_weather` and `rugpull_calc`, and a basic gateway for one stdio upstream (signature and pin checks only). Other modules are empty stubs.
+- Status: `models.py`, `canonical.py`, `manifest.py`, `crypto.py` (sign and verify only), `merkle.py` (no consistency proofs yet) and `pinstore.py` are done. So are the demo servers `clean_weather`, `poisoned_weather` and `rugpull_calc`, and a basic gateway for one stdio upstream (signature and pin checks only). Other modules are empty stubs.
 
 ## Tech stack
 
@@ -41,7 +41,7 @@ make demo-splitview   demo 6
 make eval             detection metrics and latency
 ```
 
-Only demo 3 exists. The other demos and the eval scripts do not exist yet. `toolseal` CLI commands: `init`, `keygen`, `sign`, `verify`, `approve`, `scan`, `run`, `audit verify`, `log verify` (planned).
+Only demos 1 and 3 exist. The other demos and the eval scripts do not exist yet. `toolseal` CLI commands: `init`, `keygen`, `sign`, `verify`, `approve`, `scan`, `run`, `audit verify`, `log verify` (planned).
 
 ## Conventions
 

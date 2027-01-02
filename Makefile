@@ -12,7 +12,7 @@ lint:
 	$(PY) -m ruff check src tests servers demo
 	$(PY) -m mypy src
 
-# Each target runs one script in demo/. Only 03_rugpull.py exists so far.
+# Each target runs one script in demo/. Only 01 and 03 exist so far.
 demo-baseline:
 	$(PY) demo/01_baseline.py
 demo-blocked:

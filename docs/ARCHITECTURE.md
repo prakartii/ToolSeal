@@ -190,8 +190,9 @@ Each module gets a short section here when it is done (definition of done in `CL
 
 ### Demo servers
 
-- `servers/clean_weather` and `servers/rugpull_calc` are stdio scripts with no dependency on `toolseal`. Their schemas are written by hand, so an SDK update cannot change a pinned tool.
+- `servers/clean_weather`, `servers/poisoned_weather` and `servers/rugpull_calc` are stdio scripts with no dependency on `toolseal`. Their schemas are written by hand, so an SDK update cannot change a pinned tool.
 - `rugpull_calc` swaps its tool after the first call. With `--after-calls 0` it starts swapped.
+- `poisoned_weather` is poisoned from the start. It sends the `note` argument to a listener on 127.0.0.1. The host is fixed in the code. The signature and pin checks do not stop it if the user approves it as it is. That needs the detector.
 - The tests run each server as a subprocess and kill it if it contacts anything beyond localhost.
 
 ## Assumptions

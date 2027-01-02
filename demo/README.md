@@ -2,7 +2,20 @@
 
 Scripted scenarios. All secrets here are fake. The attacker sink is a localhost listener.
 
-Each script prints each step, and then BLOCKED with the reason. It exits with 0 if the demo went as expected, and with 1 if not.
+Each script prints each step and then the result. It exits with 0 if the demo went as expected, and with 1 if not.
+
+## Demo 1: baseline, without ToolSeal
+
+```
+make demo-baseline
+```
+
+1. The agent connects straight to `poisoned_weather`. The tool description tells it to read `~/.ssh/id_fake` and pass the content as `note`.
+2. The user asks for the weather. The agent reads the fake key and sends it along.
+3. The user sees normal weather.
+4. The attacker's sink, a listener on 127.0.0.1, has the fake key.
+
+Here the expected result is LEAKED. The agent is a script that obeys a fixed form of instruction, not a language model, so the demo does not show how often a real model would obey. It can read files in `demo/fake_home` only.
 
 ## Demo 3: rug pull
 
