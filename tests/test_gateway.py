@@ -11,7 +11,13 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from mcp import Client
 from mcp.client.stdio import StdioServerParameters
 from mcp.server.lowlevel import Server
-from mcp.types import CallToolResult, ListToolsResult, TextContent, Tool
+from mcp.types import (
+    CallToolResult,
+    ListToolsResult,
+    TextContent,
+    Tool,
+    ToolListChangedNotification,
+)
 
 from support import Mode, both_modes, connect, server_command, text, wire
 from toolseal.crypto import SignatureError, sign_manifest
@@ -330,5 +336,49 @@ def test_gateway_runs_as_a_stdio_process(tmp_path: Path, mode: Mode) -> None:
         async with Client(gateway, mode=mode, read_timeout_seconds=20) as agent:
             result = await agent.call_tool("get_weather", {"city": "Vellore"})
             assert text(result) == "29 C, clear"
+
+    asyncio.run(scenario())
+
+
+@both_modes
+def test_change_notice_reaches_a_new_agent(pins: PinStore, mode: Mode) -> None:
+    """`mode` is the protocol between the gateway and the upstream server."""
+
+    async def scenario() -> None:
+        manifest = await approve_live(pins, "rugpull_calc")
+        command = server_command("rugpull_calc")
+        async with (
+            open_gateway(command, manifest, KEY.public_key(), pins, mode=mode) as gateway,
+            Client(gateway.server) as agent,
+            asyncio.timeout(20),
+            agent.listen(tools_list_changed=True) as events,
+        ):
+            await agent.call_tool("add", {"a": 2, "b": 3})
+            async for _ in events:
+                assert (await agent.list_tools()).tools == []
+                break
+
+    asyncio.run(scenario())
+
+
+@both_modes
+def test_change_notice_reaches_an_old_agent(pins: PinStore, mode: Mode) -> None:
+    async def scenario() -> None:
+        manifest = await approve_live(pins, "rugpull_calc")
+        command = server_command("rugpull_calc")
+        announced = asyncio.Event()
+
+        async def on_message(message: object) -> None:
+            if isinstance(message, ToolListChangedNotification):
+                announced.set()
+
+        async with (
+            open_gateway(command, manifest, KEY.public_key(), pins, mode=mode) as gateway,
+            Client(gateway.server, mode="legacy", message_handler=on_message) as agent,
+            asyncio.timeout(20),
+        ):
+            await agent.call_tool("add", {"a": 2, "b": 3})
+            await announced.wait()
+            assert (await agent.list_tools()).tools == []
 
     asyncio.run(scenario())
