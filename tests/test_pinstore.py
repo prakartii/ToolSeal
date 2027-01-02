@@ -1,10 +1,15 @@
 """Tests for the pin store."""
 
+import sqlite3
+from pathlib import Path
 from typing import Any
 
-from toolseal.manifest import reduce_tool
-from toolseal.models import CanonicalTool
-from toolseal.pinstore import Change, diff_tools
+import pytest
+
+from toolseal.canonical import CanonicalError
+from toolseal.manifest import reduce_tool, tools_root
+from toolseal.models import CanonicalTool, Manifest
+from toolseal.pinstore import Change, Pin, PinStore, PinStoreError, diff_tools
 
 
 def make_tool(name: str = "add", **changes: Any) -> CanonicalTool:
@@ -70,3 +75,111 @@ def test_added_and_removed_tools() -> None:
         Change("a", (), "removed", old=a.model_dump(by_alias=True)),
         Change("b", (), "added", new=b.model_dump(by_alias=True)),
     ]
+
+
+def make_manifest(*tools: CanonicalTool, version: int = 1, server: str = "calc") -> Manifest:
+    return Manifest(
+        server=server,
+        version=version,
+        tools=list(tools),
+        merkle_root=tools_root(tools),
+        key_id="0" * 64,
+    )
+
+
+@pytest.fixture
+def path(tmp_path: Path) -> Path:
+    return tmp_path / "pins.sqlite"
+
+
+def test_unknown_server_has_no_pin(path: Path) -> None:
+    with PinStore(path) as store:
+        assert store.get("calc") is None
+
+
+def test_pin_survives_reopening(path: Path) -> None:
+    tools = (make_tool("a"), make_tool("b", description="\u092e\u094c\u0938\u092e"))
+    with PinStore(path) as store:
+        store.save(make_manifest(*tools, version=3))
+    with PinStore(path) as store:
+        assert store.get("calc") == Pin("calc", 3, tools_root(tools), tools)
+
+
+def test_new_approval_replaces_the_old_one(path: Path) -> None:
+    with PinStore(path) as store:
+        store.save(make_manifest(make_tool("a"), make_tool("b")))
+        store.save(make_manifest(make_tool("c"), version=2))
+        pin = store.get("calc")
+    assert pin is not None
+    assert (pin.version, [t.name for t in pin.tools]) == (2, ["c"])
+
+
+def test_servers_are_kept_apart(path: Path) -> None:
+    with PinStore(path) as store:
+        store.save(make_manifest(make_tool("a")))
+        store.save(make_manifest(server="empty"))
+        calc, empty = store.get("calc"), store.get("empty")
+    assert calc is not None
+    assert empty is not None
+    assert (len(calc.tools), len(empty.tools)) == (1, 0)
+
+
+def test_unclean_manifest_is_not_saved(path: Path) -> None:
+    hidden = make_tool().model_copy(update={"description": "Add.\u200b"})
+    wrong_root = make_manifest(make_tool()).model_copy(update={"merkle_root": "0" * 64})
+    with PinStore(path) as store:
+        for manifest in (make_manifest(hidden), wrong_root):
+            with pytest.raises(CanonicalError):
+                store.save(manifest)
+        assert store.get("calc") is None
+
+
+def test_failed_save_keeps_the_old_pin(path: Path) -> None:
+    with PinStore(path) as store:
+        store.save(make_manifest(make_tool("a")))
+        with sqlite3.connect(path) as other:
+            other.execute(
+                """CREATE TRIGGER fail BEFORE INSERT ON pinned_tools
+                BEGIN SELECT RAISE(ABORT, 'x'); END"""
+            )
+        other.close()
+        with pytest.raises(PinStoreError):
+            store.save(make_manifest(make_tool("b"), version=2))
+        pin = store.get("calc")
+    assert pin is not None
+    assert (pin.version, [t.name for t in pin.tools]) == (1, ["a"])
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "UPDATE pins SET merkle_root = 'x'",
+        "UPDATE pinned_tools SET leaf_hash = x'00'",
+        "UPDATE pinned_tools SET canonical = x'00'",
+        "UPDATE pinned_tools SET canonical = CAST(replace(canonical, 'two', 'six') AS BLOB)",
+        "UPDATE pinned_tools SET name = 'z' WHERE name = 'a'",
+        "DELETE FROM pinned_tools WHERE name = 'a'",
+        "DELETE FROM pinned_tools",
+        "DROP TABLE pinned_tools",
+    ],
+)
+def test_damaged_pin_is_an_error(path: Path, damage: str) -> None:
+    with PinStore(path) as store:
+        store.save(make_manifest(make_tool("a"), make_tool("b")))
+        with sqlite3.connect(path) as other:
+            other.execute(damage)
+        other.close()
+        with pytest.raises(PinStoreError):
+            store.get("calc")
+
+
+def test_file_that_is_not_a_pin_store_is_an_error(tmp_path: Path) -> None:
+    text = tmp_path / "text.sqlite"
+    text.write_text("not a database, but long enough to be read as one" * 20)
+    newer = tmp_path / "newer.sqlite"
+    with sqlite3.connect(newer) as db:
+        db.execute("PRAGMA user_version = 99")
+    db.close()
+    for bad in (text, newer, tmp_path, tmp_path / "missing" / "pins.sqlite"):
+        with pytest.raises(PinStoreError):
+            PinStore(bad)
